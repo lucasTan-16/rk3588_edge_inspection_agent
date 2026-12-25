@@ -182,7 +182,44 @@ USB 摄像头 / 视频 / 图片 / 合成源
 
 ---
 
-## 3. 采集抽象层与帧调度（`capturekit`）
+## 3. ROS2 Humble C++ 组件化中间件封装与零拷贝/QoS 实测
+
+为了把感知–合规–控制链路无缝接入标准机器人中间件生态，在 [`ros2/`](ros2/) 下新增两个 `ament_cmake` 包（`vira_msgs`、`vira_perception_cpp`），以 **ROS2 Humble (`rclcpp_components`)** 封装出 3 个可组合 C++17 节点，通过 `MultiThreadedExecutor` + 独立 `CallbackGroup` 隔离慢速推理与控制回调，并打通静态 `TF2 (base_link → camera_link)` 与 `/vira/cmd_vel` 视觉伺服指令。
+
+> **口径声明**：以下数据为 **WSL Ubuntu 22.04 ROS2 Humble（x86_64）** 实测（原始输出见 [`ros2/results/wsl_humble_bench.txt`](ros2/results/wsl_humble_bench.txt)），与上文 **RK3588 板端真机数据** 严格分表，不做混合对比。5 项 GTest 单元测试全部通过（`5 tests, 0 errors, 0 failures`）。
+
+```text
+ImageSourceNode ── /vira/image_raw (UniquePtr, 1080p RGB8) ──► YoloDetectorNode (ONNX / Stub)
+      │                                                               │
+      └── /tf_static (base_link → camera_link)                        ▼ /vira/detections
+                                                              ComplianceControlNode (PPE 规则 + TF2 校验)
+                                                                 ├──► /vira/cmd_vel (geometry_msgs/Twist)
+                                                                 └──► /vira/inspection_cmd (InspectionCommand)
+```
+
+### 3.1 1080p 进程内零拷贝 vs 跨进程 FastDDS（30 FPS，120 帧，`6.22 MB/帧`）
+
+| 传输模式 | 指针地址校验（`PUB_PTR` vs `SUB_PTR`） | 接收 / 丢帧 | 传输均值 | 传输 P50 | 传输 P95 | 传输 P99 | 端到端 P99 |
+|---|---|---|---|---|---|---|---|
+| 跨进程 FastDDS（`--intra 0`） | 不同地址（`0x791218000e40` vs `0x7afe90001cf0`） | 90 / 29（24.37%） | 9.38 ms | 8.78 ms | 13.62 ms | 15.57 ms | 16.18 ms |
+| **进程内组件零拷贝（`--intra 1`）** | **同一堆地址**（`0x61edf5ba6350 == 0x61edf5ba6350`） | **120 / 0（0.00%）** | **1.45 ms（↓84.5%，6.46×）** | **1.32 ms** | **2.29 ms** | **3.30 ms（↓78.8%）** | **3.45 ms（↓78.7%）** |
+
+### 3.2 慢推理过载 QoS 背压对照（60 FPS 输入，`sim_infer=35 ms`，180 帧，跨进程）
+
+| QoS 策略 | 接收 / 主动丢弃旧帧 | 传输排队均值 | 传输 P99 | 端到端均值 | 端到端 P99 |
+|---|---|---|---|---|---|
+| `Reliable + KeepLast(16)` | 90 / 90（50.00%） | 292.29 ms | 597.32 ms | 327.66 ms | 632.67 ms |
+| **`BestEffort + KeepLast(1)`** | **65 / 106（61.99%）** | **20.80 ms（↓92.9%）** | **42.84 ms（↓92.8%）** | **56.22 ms（↓82.8%）** | **78.20 ms（↓87.6%）** |
+
+### 3.3 真实 YOLOv11n PPE6 ONNX 端到端闭环（50 张真实 `val` 图，`15 FPS`，`--intra 1 --qos latest`）
+
+- **真实模型推理**：ONNX Runtime C++ (`best_full.onnx`)，过载下 `BestEffort + KeepLast(1)` 自动丢弃 29 帧陈旧帧（接收 21 帧，丢弃 58.00%），`infer mean = 164.98 ms`（P50 `130.66 ms`）。
+- **合规判定与 TF2 闭环**：检测出 **`64` 人次、`51` 例未戴安全帽**，输出 **`5` 帧合规巡航 / `16` 帧急停告警（`STOP_AND_ALERT` + 偏航伺服）**，`TF2 base_link→camera_link` 校验 **`21/21`（100%）**，端到端均值 `208.25 ms` / P99 `374.28 ms`。
+- **RK3588 部署挂接点**：在 `vira_perception_cpp/include/vira_perception_cpp/inference_backend.hpp` 预留 `InferenceBackend` 抽象，可零改动替换为 `librknnrt` + DMA-BUF/RGA 零拷贝后端。
+
+---
+
+## 4. 采集抽象层与帧调度（`capturekit`）
 
 改造前 `cv2.VideoCapture` 散落在三处且使用阻塞 `queue.Queue(maxsize=4)`，下游变慢会导致延迟线性累积。改造后收敛为统一 `FrameSource` + `LatestFrameSlot`：
 
@@ -210,12 +247,16 @@ USB 摄像头 / 视频 / 图片 / 合成源
 
 ---
 
-## 4. 目录结构与复现命令
+## 5. 目录结构与复现命令
 
 ```text
 rk3588_edge_inspection_agent/
 ├── benchmarks/
 │   └── rk3588_unified_bench/  C++ 零拷贝/RGA/INT8 懒反量化/三核流水线/共存/FP16 vs INT8 基准套件
+├── ros2/
+│   ├── src/vira_msgs/         ROS2 Humble 自定义消息（Detection2D / DetectionArray / InspectionCommand）
+│   ├── src/vira_perception_cpp/ C++17 组件化节点（零拷贝/QoS/TF2/ONNX 后端/GTest/launch）
+│   └── results/               WSL ROS2 Humble 零拷贝/QoS/ONNX 闭环实测原始输出
 ├── capturekit/                采集抽象层：FrameSource、四种源、配置校验、调度、指标、设备探测
 ├── vision/                    数据清洗、YOLOv11n 训练、ONNX 导出、RKNN 转换与校准
 ├── board/                     RK3588 板端推理流水线、实时 CLI、摄像头冒烟、内存测量
@@ -249,14 +290,15 @@ python3 eval_fp16_vs_int8.py
 
 ---
 
-## 5. 技术栈与硬件
+## 6. 技术栈与硬件
 
-- **语言 / 工具链**：C++17、Python 3.10、`ctypes`、CMake、`pidstat`、`pytest`
-- **推理 / 部署**：RKNN-Toolkit2 / RKNNLite、RKLLM-Toolkit / `librkllmrt`、RGA（`librga`）、DMA-BUF、PyTorch、Ultralytics
+- **语言 / 工具链**：C++17、Python 3.10、`ctypes`、CMake、`pidstat`、`pytest`、`colcon` / GTest
+- **推理 / 部署**：RKNN-Toolkit2 / RKNNLite、RKLLM-Toolkit / `librkllmrt`、ONNX Runtime C++、RGA（`librga`）、DMA-BUF、PyTorch、Ultralytics
+- **机器人中间件**：ROS2 Humble（`rclcpp_components` 进程内零拷贝、QoS、`TF2`、`MultiThreadedExecutor`）
 - **Agent / 采集**：手写 `asyncio` Agent Loop、`capturekit`（OpenCV / V4L2）、`libgpiod`
 - **硬件环境**：香橙派 5（RK3588S，4 GB，三核 NPU 6 TOPS）；训练/转换端 RTX 2070 8 GB
 
-## 6. 路线图
+## 7. 路线图
 
 - [x] 6 类 PPE YOLOv11n 训练与 ONNX → RKNN INT8 PTQ 上板（`test mAP50 = 0.811`；`val mAP50 0.8097 → 0.8082`）
 - [x] C++ DMA-BUF + RGA 零拷贝与 Cache 一致性修复、16 字节 Stride 对齐兜底（`pre P99 ↓85.2%`）
@@ -265,5 +307,6 @@ python3 eval_fp16_vs_int8.py
 - [x] `Qwen2.5-0.5B` RKLLM W8A8 上板（`39.15 tok/s`）、双模型在线共存与 100% 卸载回收
 - [x] 6.06 小时烤机稳态验证（`103.23 FPS`，`1000 MHz` 零降频）
 - [x] 采集抽象层 `capturekit` 与 66 项单元测试
+- [x] ROS2 Humble C++ 组件化节点封装（进程内零拷贝 `PUB==SUB` 提速 `6.46×`、`BestEffort/KeepLast(1)` P99 降 `87.6%`、真实 ONNX + TF2 闭环、5 项 GTest）
 - [ ] USB 摄像头设备恢复后在真实 UVC 上复测全链路
 - [ ] 针对 `boots (cls 4)` 敏感头探索混合精度量化 / 校准集扩充

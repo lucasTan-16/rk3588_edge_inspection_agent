@@ -1,0 +1,71 @@
+=== ENV CHECK ===
+ROS_DISTRO=humble
+total 16
+drwxr-xr-x 2 lucas lucas 4096 Dec 25 18:39 .
+drwxr-xr-x 7 lucas lucas 4096 Dec 25 18:39 ..
+lrwxrwxrwx 1 lucas lucas  106 Dec 25 18:39 libonnxruntime.so -> /home/lucas/miniconda3/envs/rknn250/lib/python3.10/site-packages/onnxruntime/capi/libonnxruntime.so.1.23.2
+lrwxrwxrwx 1 lucas lucas  106 Dec 25 18:39 libonnxruntime.so.1 -> /home/lucas/miniconda3/envs/rknn250/lib/python3.10/site-packages/onnxruntime/capi/libonnxruntime.so.1.23.2
+Summary: 5 tests, 0 errors, 0 failures, 0 skipped
+
+================================================================
+=== BENCH 1A: 1080p Inter-process FastDDS (--intra 0)        ===
+================================================================
+[INFO] [1798195174.950745811] [vira_image_source]: ImageSourceNode ready: frames=1 size=1920x1080 fps=30.0 qos=latest intra=OFF
+[PUB_PTR] seq=0 addr=0x791218000e40 bytes=6220800
+[PUB_PTR] seq=1 addr=0x791220000e80 bytes=6220800
+[PUB_PTR] seq=2 addr=0x791224000e80 bytes=6220800
+[SOURCE_DONE] published=120
+[SUB_PTR] seq=1 addr=0x7afe90001cf0 transport_ms=15.4995
+[SUB_PTR] seq=2 addr=0x7afe845ef9f0 transport_ms=16.1597
+[SUB_PTR] seq=3 addr=0x7afe90001cf0 transport_ms=15.1846
+[DETECTOR_SUMMARY] backend=stub recv=90 drop=29 drop_pct=24.37% transport_ms(mean=9.3806 p50=8.7772 p95=13.6172 p99=15.5721 max=16.1597) infer_ms(mean=0.002 p50=0.002 p95=0.003)
+[CONTROL_SUMMARY] frames=90 compliant=0 alert=90 persons=90 missing_helmets=90 tf_ok=90 e2e_ms(mean=9.615 p50=9.053 p95=13.889 p99=16.175 max=16.484)
+
+================================================================
+=== BENCH 1B: 1080p Intra-process Zero-Copy (--intra 1)      ===
+================================================================
+[INFO] [1798195180.339071963] [vira_yolo_detector]: YoloDetectorNode ready: backend=stub qos=latest sim_infer_ms=0.0 intra=ON
+[INFO] [1798195180.349013240] [vira_compliance_control]: ComplianceControlNode ready: qos=latest intra=ON
+[INFO] [1798195180.370256429] [vira_image_source]: ImageSourceNode ready: frames=1 size=1920x1080 fps=30.0 qos=latest intra=ON
+[PUB_PTR] seq=0 addr=0x61edf5ba6350 bytes=6220800
+[SUB_PTR] seq=0 addr=0x61edf5ba6350 transport_ms=2.9155
+[PUB_PTR] seq=1 addr=0x61edf5e87670 bytes=6220800
+[SUB_PTR] seq=1 addr=0x61edf5e87670 transport_ms=3.1223
+[PUB_PTR] seq=2 addr=0x61edf5ba7710 bytes=6220800
+[SUB_PTR] seq=2 addr=0x61edf5ba7710 transport_ms=3.3408
+[SOURCE_DONE] published=120
+[DETECTOR_SUMMARY] backend=stub recv=120 drop=0 drop_pct=0.00% transport_ms(mean=1.4517 p50=1.3193 p95=2.2858 p99=3.2993 max=4.1618) infer_ms(mean=0.000 p50=0.000 p95=0.001)
+[CONTROL_SUMMARY] frames=120 compliant=0 alert=120 persons=120 missing_helmets=120 tf_ok=120 e2e_ms(mean=1.564 p50=1.418 p95=2.487 p99=3.448 max=4.338)
+
+================================================================
+=== BENCH 2A: QoS Reliable KeepLast(16) (60FPS, 35ms infer)  ===
+================================================================
+[INFO] [1798195186.483131348] [vira_image_source]: ImageSourceNode ready: frames=1 size=1920x1080 fps=60.0 qos=reliable intra=OFF
+[SOURCE_DONE] published=180
+[DETECTOR_SUMMARY] backend=stub recv=90 drop=90 drop_pct=50.00% transport_ms(mean=292.2943 p50=264.8063 p95=521.1485 p99=597.3229 max=616.2723) infer_ms(mean=35.107 p50=35.094 p95=35.127)
+[CONTROL_SUMMARY] frames=90 compliant=0 alert=90 persons=90 missing_helmets=90 tf_ok=90 e2e_ms(mean=327.657 p50=300.141 p95=556.545 p99=632.674 max=651.666)
+
+================================================================
+=== BENCH 2B: QoS BestEffort KeepLast(1) (60FPS, 35ms infer) ===
+================================================================
+[INFO] [1798195193.333668192] [vira_image_source]: ImageSourceNode ready: frames=1 size=1920x1080 fps=60.0 qos=latest intra=OFF
+[SOURCE_DONE] published=180
+[DETECTOR_SUMMARY] backend=stub recv=65 drop=106 drop_pct=61.99% transport_ms(mean=20.7963 p50=20.0695 p95=38.9392 p99=42.8371 max=45.9148) infer_ms(mean=35.101 p50=35.101 p95=35.154)
+[CONTROL_SUMMARY] frames=65 compliant=0 alert=65 persons=65 missing_helmets=65 tf_ok=65 e2e_ms(mean=56.223 p50=55.467 p95=74.313 p99=78.196 max=81.361)
+
+================================================================
+=== BENCH 3: Real YOLOv11n PPE6 ONNX Closed-Loop (50 imgs)   ===
+================================================================
+[INFO] [1798195198.828232117] [vira_yolo_detector]: YoloDetectorNode ready: backend=onnx qos=latest sim_infer_ms=0.0 intra=ON
+[INFO] [1798195198.844558424] [vira_compliance_control]: ComplianceControlNode ready: qos=latest intra=ON
+[INFO] [1798195199.322840700] [vira_image_source]: ImageSourceNode ready: frames=50 size=640x640 fps=15.0 qos=latest intra=ON
+[PUB_PTR] seq=0 addr=0x62072d0c3450 bytes=1228800
+[SUB_PTR] seq=0 addr=0x62072d0c3450 transport_ms=1.2286
+[PUB_PTR] seq=1 addr=0x62072bd27570 bytes=1228800
+[PUB_PTR] seq=2 addr=0x7396fc000e80 bytes=1228800
+[SUB_PTR] seq=5 addr=0x7396fc000e80 transport_ms=24.2749
+[SUB_PTR] seq=10 addr=0x62072d15cea0 transport_ms=42.0079
+[SOURCE_DONE] published=50
+[DETECTOR_SUMMARY] backend=onnx recv=21 drop=29 drop_pct=58.00% transport_ms(mean=43.0076 p50=46.7689 p95=65.0261 p99=79.3546 max=82.9367) infer_ms(mean=164.982 p50=130.664 p95=353.176)
+[CONTROL_SUMMARY] frames=21 compliant=5 alert=16 persons=64 missing_helmets=51 tf_ok=21 e2e_ms(mean=208.249 p50=185.253 p95=360.438 p99=374.280 max=377.741)
+=== ROS2_BENCH_ALL_DONE ===

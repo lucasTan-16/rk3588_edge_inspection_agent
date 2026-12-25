@@ -1,0 +1,9 @@
+std_msgs/Header header
+uint64 frame_seq
+int64 capture_steady_ns
+float32 transport_ms
+float32 infer_ms
+float32 e2e_ms
+uint32 image_width
+uint32 image_height
+Detection2D[] detections

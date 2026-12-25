@@ -64,3 +64,9 @@ compliance/b2_result.txt
 # ===== C++ 统一基准二进制与临时数据集 =====
 benchmarks/rk3588_unified_bench/unified_bench
 benchmarks/rk3588_unified_bench/ppe6_val/
+
+# ===== ROS2 构建产物 =====
+ros2/build/
+ros2/install/
+ros2/log/
+ros2/ort_compat/
