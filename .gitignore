@@ -60,3 +60,7 @@ board/sample_640.npy
 
 # ===== B2 一致率结果快照（可重跑生成，不进 git）=====
 compliance/b2_result.txt
+
+# ===== C++ 统一基准二进制与临时数据集 =====
+benchmarks/rk3588_unified_bench/unified_bench
+benchmarks/rk3588_unified_bench/ppe6_val/
